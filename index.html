@@ -481,7 +481,7 @@
     var policy = map.p;
     if (policy === undefined) {
       out.push(item('fail', 'dmarc-policy', 'There is no p= policy',
-        'p is the only required tag: it tells receivers what to do with mail that fails. Without it the record is invalid.',
+        'p is required: it tells receivers what to do with mail that fails the DMARC check. Without it the record is invalid.',
         'Add <code>p=none</code> to start monitoring, then move to <code>p=quarantine</code> and <code>p=reject</code>.'));
     } else if (['none','quarantine','reject'].indexOf(policy.toLowerCase()) < 0) {
       out.push(item('fail', 'dmarc-policy', 'p=' + policy + ' is not a valid policy',
@@ -492,7 +492,7 @@
         'Once the reports look clean, move to <code>p=quarantine</code>, then <code>p=reject</code>.'));
     } else {
       out.push(item('pass', 'dmarc-policy-ok', 'The policy is p=' + policy.toLowerCase(),
-        'Mail that fails both SPF and DMARC alignment is handled the way you asked.', null));
+        'Mail that fails the DMARC check, where neither SPF nor DKIM lines up with your domain, is handled the way you asked.', null));
     }
 
     if (map.rua === undefined) {
