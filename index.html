@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail record checker · M2SP</title>
+<meta name="description" content="Paste your SPF and DMARC records and see what a receiving mail server makes of them: what passes, what is too permissive, and what will break your mail. Runs entirely in your browser.">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1b2b'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='17' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --navy:#0b1b2b;
+    --ink:#0e1726;
+    --muted:#5a6b7d;
+    --line:#dbe2ea;
+    --line-soft:#e8edf3;
+    --bg:#f4f6f9;
+    --card:#ffffff;
+    --blue:#1f6feb;
+    --blue-ink:#0a49b3;
+    --warn:#8a4b00;
+    --warn-bg:#fff5e6;
+    --danger:#a11c1c;
+    --danger-bg:#fdeceb;
+    --ok:#0b6b3a;
+    --ok-bg:#e9f7ef;
+    --radius:10px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    overflow-x:hidden;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.55;
+    -webkit-text-size-adjust:100%;
+  }
+  a{color:var(--blue-ink)}
+  .topbar{background:var(--navy);color:#fff}
+  .topbar .wrap{
+    max-width:1080px;margin:0 auto;padding:14px 20px;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:#fff}
+  .brand b{font-size:19px;letter-spacing:.14em;font-weight:800}
+  .brand span{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#9fb3c8}
+  .topbar a.home{color:#cfdce8;font-size:13px;text-decoration:none;border-bottom:1px solid rgba(207,220,232,.35);padding-bottom:1px}
+  .topbar a.home:hover{color:#fff}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  header.intro{padding:34px 0 8px}
+  h1{font-size:clamp(26px,4vw,34px);line-height:1.15;margin:0 0 10px;letter-spacing:-.02em}
+  .lede{margin:0;max-width:62ch;color:var(--muted);font-size:16.5px}
+  .privacy{
+    display:inline-flex;align-items:center;gap:8px;margin-top:16px;max-width:100%;
+    background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:7px 14px;font-size:13px;color:var(--muted);
+  }
+  .privacy .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+
+  main{padding:22px 0 40px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
+  @media (max-width:860px){ .grid{grid-template-columns:minmax(0,1fr)} }
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card h2{font-size:13px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:700}
+
+  label{display:block;font-size:14px;font-weight:600;margin:0 0 6px}
+  label .hint{font-weight:400;color:var(--muted);font-size:13px}
+  .field{margin-bottom:16px}
+  input[type=text],textarea{
+    width:100%;font-family:var(--mono);font-size:14px;line-height:1.5;color:var(--ink);
+    background:#fbfcfd;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+    resize:vertical;
+  }
+  input[type=text]{font-family:var(--sans)}
+  input[type=text]:focus,textarea:focus{outline:2px solid rgba(31,111,235,.35);outline-offset:1px;border-color:var(--blue)}
+  textarea{min-height:76px}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+  button{font-family:inherit;font-size:15px;border-radius:999px;padding:11px 20px;cursor:pointer;border:1px solid transparent}
+  button.primary{background:var(--blue);color:#fff;font-weight:600}
+  button.primary:hover{background:var(--blue-ink)}
+  button.ghost{background:#fff;border-color:var(--line);color:var(--ink)}
+  button.ghost:hover{border-color:#b9c6d4}
+  button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+  /* results */
+  .summary{border-radius:8px;padding:13px 15px;margin:0 0 16px;font-size:15px;border:1px solid var(--line);background:#fbfcfd}
+  .summary strong{display:block;font-size:16px;margin-bottom:2px}
+  .summary.ok{background:var(--ok-bg);border-color:#bfe3cf}
+  .summary.warn{background:var(--warn-bg);border-color:#f2d9b3}
+  .summary.fail{background:var(--danger-bg);border-color:#f0c6c4}
+  .summary .sub{color:var(--muted);font-size:14px}
+
+  .group{margin:0 0 18px}
+  .group h3{font-size:13px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:700}
+  ul.rows{list-style:none;margin:0;padding:0}
+  ul.rows li{
+    border:1px solid var(--line-soft);border-left-width:4px;border-radius:8px;
+    padding:11px 13px;margin:0 0 9px;background:#fff;
+  }
+  ul.rows li.pass{border-left-color:#2f9e63}
+  ul.rows li.warn{border-left-color:#d08a1e;background:#fffdf8}
+  ul.rows li.fail{border-left-color:#c0392b;background:#fffafa}
+  ul.rows li.note{border-left-color:#9fb3c8;background:#fbfcfd}
+  .rowhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .pill{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;padding:2px 8px;border-radius:999px;flex:0 0 auto}
+  .pass .pill{background:var(--ok-bg);color:var(--ok)}
+  .warn .pill{background:var(--warn-bg);color:var(--warn)}
+  .fail .pill{background:var(--danger-bg);color:var(--danger)}
+  .note .pill{background:#eef2f7;color:#4a5b6d}
+  .rowtitle{font-weight:600;font-size:15px;flex:1 1 auto;min-width:0}
+  .rowdetail{margin:6px 0 0;color:#3c4a59;font-size:14.5px}
+  .rowfix{margin:6px 0 0;font-size:14px;color:var(--blue-ink)}
+  .rowfix b{font-weight:700}
+  code{font-family:var(--mono);font-size:13px;background:#f1f4f8;border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+
+  .stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+
+  .placeholder{color:var(--muted);font-size:15px;margin:0}
+  .checkedfor{margin:-6px 0 16px;color:var(--muted);font-size:13px}
+  .cantsee{margin-top:18px;border-top:1px solid var(--line-soft);padding-top:14px}
+  .cantsee h4{font-size:13px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  .cantsee ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+  .cantsee li{margin:0 0 5px}
+
+  footer{border-top:1px solid var(--line);background:#fff}
+  footer .wrap{padding:18px 20px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px}
+  footer a{color:var(--muted)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap">
+    <a class="brand" href="https://m2sp.ca/"><b>M2SP</b><span>Free tools</span></a>
+    <a class="home" href="https://m2sp.ca/tools/">All tools</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Mail record checker</h1>
+    <p class="lede">Paste the SPF and DMARC records you have published and see what a receiving mail server makes of them: what passes, what is too permissive, and what will quietly get your mail rejected.</p>
+    <p class="privacy"><span class="dot" aria-hidden="true"></span> Runs entirely in your browser. Nothing you paste is sent anywhere or stored.</p>
+  </header>
+
+  <main>
+    <form id="checkform" novalidate>
+      <div class="grid">
+        <section class="card" aria-labelledby="inputhead">
+          <h2 id="inputhead">Your records</h2>
+
+          <div class="field">
+            <label for="domain">Your domain <span class="hint">(optional)</span></label>
+            <input type="text" id="domain" name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+
+          <div class="field">
+            <label for="spf">SPF record <span class="hint">the TXT record on your domain</span></label>
+            <textarea id="spf" name="spf" rows="3" spellcheck="false" autocapitalize="none" placeholder="v=spf1 include:_spf.google.com -all"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="dmarc">DMARC record <span class="hint">the TXT record on _dmarc.yourdomain</span></label>
+            <textarea id="dmarc" name="dmarc" rows="3" spellcheck="false" autocapitalize="none" placeholder="v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com"></textarea>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="primary">Check records</button>
+            <button type="button" class="ghost" id="example">Load an example</button>
+            <button type="button" class="ghost" id="clear">Clear</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="reshead">
+          <h2 id="reshead">What a receiver sees</h2>
+          <div id="results" aria-live="polite">
+            <p class="placeholder" id="placeholder">Paste a record and choose <strong>Check records</strong>. You can start from the example to see what a full report looks like.</p>
+          </div>
+        </section>
+      </div>
+    </form>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Mail record checker · <a href="https://m2sp.ca/">M2SP</a> · Licensed under Apache 2.0</span>
+    <span><a href="https://github.com/m2sp-ca/mailrecordcheck/blob/main/LICENSE">License</a> · <a href="https://github.com/m2sp-ca/mailrecordcheck">Source</a></span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  var form = document.getElementById('checkform');
+  var spfIn = document.getElementById('spf');
+  var dmarcIn = document.getElementById('dmarc');
+  var domainIn = document.getElementById('domain');
+  var results = document.getElementById('results');
+
+  var LOOKUP_MECHS = { include:1, a:1, mx:1, ptr:1, exists:1 };
+  var KNOWN_MECHS = { all:1, include:1, a:1, mx:1, ptr:1, exists:1, ip4:1, ip6:1 };
+  var KNOWN_MODS = { redirect:1, exp:1 };
+
+  function isDomainish(v){
+    // underscores are common in SPF and DMARC hostnames (_spf, _dmarc)
+    return /^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$/i.test(v);
+  }
+  function isIpv4(v){
+    var p = v.split('.');
+    if (p.length !== 4) return false;
+    for (var i=0;i<4;i++){
+      if (!/^\d{1,3}$/.test(p[i])) return false;
+      var n = Number(p[i]);
+      if (n < 0 || n > 255) return false;
+      if (p[i].length > 1 && p[i][0] === '0') return false;
+    }
+    return true;
+  }
+  function isIpv6ish(v){
+    if (v.indexOf(':') < 0) return false;
+    return /^[0-9a-f:.]+$/i.test(v);
+  }
+
+  function item(level, id, title, detail, fix){
+    return { level: level, id: id, title: title, detail: detail, fix: fix || null };
+  }
+
+  /* ---------------- SPF ---------------- */
+
+  function parseMechanism(tok){
+    var qualifier = '+', rest = tok;
+    if (/^[+\-~?]/.test(rest)) { qualifier = rest.charAt(0); rest = rest.slice(1); }
+    var m = rest.match(/^([a-z0-9]+)(?::([^\/]*))?(?:\/(\d{1,3}))?$/i);
+    if (!m) return { raw: tok, qualifier: qualifier, name: null, value: null, cidr: null };
+    return {
+      raw: tok,
+      qualifier: qualifier,
+      name: m[1].toLowerCase(),
+      value: (m[2] === undefined ? null : m[2]),
+      cidr: (m[3] === undefined ? null : m[3])
+    };
+  }
+
+  function isModifier(tok){
+    if (/^v=/i.test(tok)) return false;
+    return /^[a-z][a-z0-9_.-]*=/i.test(tok);
+  }
+
+  function analyzeSpf(raw, domain){
+    var out = [];
+    var rec = raw.trim().replace(/\s+/g, ' ');
+    if (!rec) return null;
+    var toks = rec.split(' ').filter(Boolean);
+    var first = toks[0];
+
+    if (!/^v=spf1$/i.test(first)) {
+      out.push(item('fail', 'spf-version', 'The record does not start with v=spf1',
+        'Receivers only treat a TXT record as SPF when it begins with v=spf1. This one begins with "' + first + '".',
+        'Start the record with <code>v=spf1</code>.'));
+      return out;
+    }
+
+    var mechs = [], mods = {}, unknownMods = [], bad = [];
+    toks.slice(1).forEach(function(t){
+      if (isModifier(t)) {
+        var i = t.indexOf('=');
+        var k = t.slice(0, i).toLowerCase();
+        var v = t.slice(i + 1);
+        if (KNOWN_MODS[k]) {
+          if (mods[k] !== undefined) {
+            out.push(item('warn', 'spf-mod-duplicate', 'Two ' + k + ' modifiers',
+              'Only one ' + k + ' value is used. Receivers take the first one and ignore the rest.',
+              'Remove the duplicate.'));
+          }
+          if (mods[k] === undefined) mods[k] = v;
+        } else {
+          unknownMods.push(t);
+        }
+        return;
+      }
+      var m = parseMechanism(t);
+      if (!m.name) { bad.push(t); return; }
+      mechs.push(m);
+    });
+
+    if (bad.length) {
+      out.push(item('fail', 'spf-malformed', 'A term could not be read: ' + bad.join(', '),
+        'Every term after v=spf1 must be a mechanism such as include:, ip4: or mx, or a name=value modifier.',
+        'Check the spelling and punctuation of that term.'));
+    }
+
+    var unknown = mechs.filter(function(m){ return !KNOWN_MECHS[m.name]; });
+    if (unknown.length) {
+      out.push(item('fail', 'spf-unknown-mech', 'Unknown mechanism: ' + unknown.map(function(m){ return m.name; }).join(', '),
+        'Receivers stop evaluating the record when they reach a mechanism they do not recognise, and the message fails SPF.',
+        'Remove it or replace it with a supported mechanism.'));
+    }
+
+    var seen = {};
+    mechs.forEach(function(m){
+      if (!KNOWN_MECHS[m.name] || m.name === 'all') return;
+      var key = m.name + ':' + (m.value || '') + '/' + (m.cidr || '');
+      if (seen[key]) {
+        out.push(item('warn', 'spf-duplicate', 'The same term appears twice: ' + m.name + (m.value ? ':' + m.value : ''),
+          'It costs a DNS lookup and changes nothing.',
+          'Remove the repeat.'));
+      }
+      seen[key] = true;
+    });
+
+    mechs.forEach(function(m){
+      if (m.name === 'ip4') {
+        if (!m.value || !isIpv4(m.value)) {
+          out.push(item('fail', 'spf-ip4', 'Not a valid IPv4 address: ' + (m.value || '(none)'),
+            'ip4 takes a dotted address such as 203.0.113.10.',
+            'Fix the address. A typo here makes the whole record fail.'));
+        }
+        if (m.cidr !== null && (Number(m.cidr) > 32)) {
+          out.push(item('fail', 'spf-cidr', 'IPv4 range too wide: /' + m.cidr,
+            'An IPv4 address has 32 bits, so the largest range is /32.',
+            'Use a range between /0 and /32.'));
+        }
+      }
+      if (m.name === 'ip6') {
+        if (!m.value || !isIpv6ish(m.value)) {
+          out.push(item('fail', 'spf-ip6', 'Not a valid IPv6 address: ' + (m.value || '(none)'),
+            'ip6 takes an address with colons, such as 2001:db8::1.',
+            'Fix the address.'));
+        }
+        if (m.cidr !== null && (Number(m.cidr) > 128)) {
+          out.push(item('fail', 'spf-cidr', 'IPv6 range too wide: /' + m.cidr,
+            'An IPv6 address has 128 bits, so the largest range is /128.',
+            'Use a range between /0 and /128.'));
+        }
+      }
+      if (m.name === 'include') {
+        if (!m.value || !isDomainish(m.value)) {
+          out.push(item('fail', 'spf-include-empty', 'include: needs a domain',
+            'include takes the domain of the service that sends your mail, for example include:_spf.google.com.',
+            'Add the domain after include:.'));
+        } else if (domain && (m.value.toLowerCase() === domain || m.value.toLowerCase().slice(-1 * (domain.length + 1)) === '.' + domain)) {
+          out.push(item('fail', 'spf-self-include', 'The record includes your own domain',
+            'include:' + m.value + ' sends the check back to this same record, which is a loop. Receivers give up and the message fails SPF.',
+            'Remove that include. If your own server sends mail, list it with ip4:, ip6:, a or mx.'));
+        }
+      }
+      if ((m.name === 'a' || m.name === 'mx') && m.value && !isDomainish(m.value)) {
+        out.push(item('fail', 'spf-a-mx', m.name + ':' + m.value + ' is not a domain name',
+          m.name + ' takes a domain, or nothing at all to mean your own domain.',
+          'Fix the domain after ' + m.name + ':'));
+      }
+      if (m.name === 'exists' && !m.value) {
+        out.push(item('fail', 'spf-exists', 'exists: needs a domain',
+          'exists takes the domain that is queried.',
+          'Add the domain after exists:.'));
+      }
+    });
+
+    if (mechs.some(function(m){ return m.name === 'ptr'; })) {
+      out.push(item('warn', 'spf-ptr', 'ptr is in the record',
+        'ptr is deprecated in the SPF specification and is slow for receivers: many no longer use it at all. It still counts against your lookup limit.',
+        'Remove ptr and list the sending hosts with ip4:, ip6:, a or mx instead.'));
+    }
+
+    var allIdx = -1;
+    mechs.forEach(function(m, i){ if (m.name === 'all' && allIdx === -1) allIdx = i; });
+    var last = mechs.length ? mechs[mechs.length - 1] : null;
+
+    if (allIdx === -1) {
+      out.push(item('fail', 'spf-all-missing', 'The record has no all at the end',
+        'Without a closing all, receivers keep looking and anything not matched is left undecided. A record ending in -all tells them to reject the rest.',
+        'End the record with <code>-all</code>.'));
+    } else if (allIdx < mechs.length - 1) {
+      out.push(item('fail', 'spf-after-all', 'There are mechanisms after all',
+        'Everything after all is never reached. Receivers stop at all, so those senders are not allowed.',
+        'Move those mechanisms above all, or remove them.'));
+    } else if (last.qualifier === '+') {
+      out.push(item('fail', 'spf-all-permissive', 'The record accepts every sender (+all)',
+        'A trailing +all tells receivers that any server on the internet is allowed to send mail as your domain. That defeats the purpose of the record and makes spoofing easier.',
+        'Change it to <code>-all</code>, or <code>~all</code> while you are still testing.'));
+    } else if (last.qualifier === '?') {
+      out.push(item('warn', 'spf-all-neutral', 'The record ends in ?all',
+        '?all marks everything else as neither allowed nor denied, so receivers decide for themselves. Spoofed mail is not clearly rejected.',
+        'Use <code>-all</code> once you are sure every legitimate sender is listed.'));
+    } else if (last.qualifier === '~') {
+      out.push(item('note', 'spf-all-soft', 'The record ends in ~all',
+        'Unlisted senders are marked as a soft fail. Most receivers still accept that mail and put it in the junk folder rather than rejecting it.',
+        'Switch to <code>-all</code> once you know the list is complete.'));
+    } else {
+      out.push(item('pass', 'spf-all-strict', 'The record ends in -all',
+        'Senders that are not listed are rejected. This is the usual end state for a finished record.', null));
+    }
+
+    if (mods.redirect !== undefined) {
+      if (last && last.name === 'all') {
+        out.push(item('warn', 'spf-redirect-ignored', 'redirect is ignored because the record has all',
+          'A record that ends in all never follows redirect. The redirect line is dead weight and may confuse whoever edits this next.',
+          'Keep one approach: either all, or redirect to a record that has the all.'));
+      }
+      if (!isDomainish(mods.redirect)) {
+        out.push(item('fail', 'spf-redirect-bad', 'redirect is not a domain: ' + mods.redirect,
+          'redirect takes the domain of the record to evaluate instead.',
+          'Fix the domain after redirect=.'));
+      }
+    }
+
+    var lookups = mechs.filter(function(m){ return LOOKUP_MECHS[m.name]; }).length + (mods.redirect !== undefined ? 1 : 0);
+    if (lookups > 10) {
+      out.push(item('fail', 'spf-lookups', lookups + ' DNS-querying terms, over the limit of 10',
+        'The SPF specification allows 10 terms that need a DNS query (include, a, mx, ptr, exists, redirect). Past that, receivers return a permanent error and the message fails SPF.',
+        'Remove includes you no longer use, or flatten the record: resolve the includes once and list the resulting ip4 and ip6 ranges.'));
+    } else if (lookups === 10) {
+      out.push(item('warn', 'spf-lookups', '10 DNS-querying terms, exactly at the limit',
+        'Includes can add lookups of their own, so a record at 10 breaks as soon as one of those services adds another include.',
+        'Leave room: aim for 8 or fewer terms.'));
+    } else {
+      out.push(item('pass', 'spf-lookups-ok', lookups === 0 ? 'No DNS-querying terms, well within the limit of 10' : lookups + (lookups === 1 ? ' DNS-querying term' : ' DNS-querying terms') + ', within the limit of 10',
+        'Counted from the record itself. Includes may add more of their own, which only a live DNS check can show.', null));
+    }
+
+    if (rec.length > 255) {
+      out.push(item('note', 'spf-length', 'The record is ' + rec.length + ' characters',
+        'A single DNS text string holds up to 255 characters. Longer records have to be published as several strings in one record, which most DNS providers do for you when you paste the whole line.',
+        'If your provider rejects the record, split it into two quoted strings.'));
+    }
+
+    if (unknownMods.length) {
+      out.push(item('note', 'spf-unknown-mod', 'Ignored modifier: ' + unknownMods.join(', '),
+        'Receivers skip modifiers they do not know. This one has no effect.', 'Remove it if it was a typo.'));
+    }
+
+    return out;
+  }
+
+  /* ---------------- DMARC ---------------- */
+
+  function analyzeDmarc(raw){
+    var out = [];
+    var rec = raw.trim().replace(/\s+/g, ' ');
+    if (!rec) return null;
+
+    var parts = rec.split(';').map(function(s){ return s.trim(); }).filter(Boolean);
+    var tags = [];
+    parts.forEach(function(p){
+      var i = p.indexOf('=');
+      if (i < 1) {
+        out.push(item('fail', 'dmarc-malformed', 'This part is not name=value: ' + p,
+          'DMARC is a list of tags separated by semicolons, each written as name=value.',
+          'Fix that part or remove it.'));
+        return;
+      }
+      tags.push({ name: p.slice(0, i).trim().toLowerCase(), value: p.slice(i + 1).trim() });
+    });
+
+    if (!tags.length || tags[0].name !== 'v' || tags[0].value.toUpperCase() !== 'DMARC1') {
+      out.push(item('fail', 'dmarc-version', 'v=DMARC1 must be the first tag',
+        'Receivers only accept the record when it starts with v=DMARC1. A different order or a missing version means the whole record is ignored.',
+        'Start the record with <code>v=DMARC1;</code>'));
+      return out;
+    }
+
+    var map = {}, dups = [];
+    tags.forEach(function(t){
+      if (map[t.name] !== undefined) dups.push(t.name);
+      else map[t.name] = t.value;
+    });
+    if (dups.length) {
+      out.push(item('fail', 'dmarc-duplicate', 'The same tag appears twice: ' + dups.join(', '),
+        'Receivers take the first value and ignore the rest, so the record does not say what it looks like it says.',
+        'Keep one value per tag.'));
+    }
+
+    var policy = map.p;
+    if (policy === undefined) {
+      out.push(item('fail', 'dmarc-policy', 'There is no p= policy',
+        'p is the only required tag: it tells receivers what to do with mail that fails. Without it the record is invalid.',
+        'Add <code>p=none</code> to start monitoring, then move to <code>p=quarantine</code> and <code>p=reject</code>.'));
+    } else if (['none','quarantine','reject'].indexOf(policy.toLowerCase()) < 0) {
+      out.push(item('fail', 'dmarc-policy', 'p=' + policy + ' is not a valid policy',
+        'p accepts none, quarantine or reject.', 'Set p to one of those three.'));
+    } else if (policy.toLowerCase() === 'none') {
+      out.push(item('warn', 'dmarc-policy-none', 'The policy is p=none',
+        'p=none only asks for reports. Nothing is blocked, so anyone can still spoof your domain and the mail is delivered.',
+        'Once the reports look clean, move to <code>p=quarantine</code>, then <code>p=reject</code>.'));
+    } else {
+      out.push(item('pass', 'dmarc-policy-ok', 'The policy is p=' + policy.toLowerCase(),
+        'Mail that fails both SPF and DMARC alignment is handled the way you asked.', null));
+    }
+
+    if (map.rua === undefined) {
+      out.push(item('warn', 'dmarc-rua-missing', 'There is no rua= address',
+        'Without rua you get no reports, so you will not see who is sending as your domain or whether your own mail passes.',
+        'Add <code>rua=mailto:dmarc@yourdomain</code>, or the address your reporting service gave you.'));
+    } else {
+      var bad = map.rua.split(',').map(function(s){ return s.trim(); }).filter(Boolean).filter(function(u){
+        if (/^mailto:/i.test(u)) return !/^mailto:[^@\s]+@[^@\s]+\.[^@\s]+$/i.test(u);
+        return !/^https?:\/\/\S+$/i.test(u);
+      });
+      if (bad.length) {
+        out.push(item('fail', 'dmarc-rua', 'This report address will not work: ' + bad.join(', '),
+          'Each address must be a full mailto: address, or an https address for a reporting service.',
+          'Write it as <code>mailto:dmarc@yourdomain</code>.'));
+      } else {
+        out.push(item('pass', 'dmarc-rua-ok', 'Report addresses look valid',
+          'Reports are sent to ' + map.rua + '.', null));
+      }
+    }
+
+    if (map.pct !== undefined) {
+      var pct = map.pct;
+      if (!/^\d{1,3}$/.test(pct) || Number(pct) > 100) {
+        out.push(item('fail', 'dmarc-pct', 'pct=' + pct + ' is not a percentage',
+          'pct is a whole number from 0 to 100.',
+          'Set it to 100 unless you are rolling the policy out slowly.'));
+      } else if (Number(pct) < 100) {
+        out.push(item('warn', 'dmarc-pct-partial', 'The policy only applies to ' + pct + '% of mail',
+          'The rest is treated as p=none, so a share of failing mail still gets delivered.',
+          'Raise pct to 100 once you are confident.'));
+      } else {
+        out.push(item('pass', 'dmarc-pct-ok', 'The policy applies to all mail', 'pct=100.', null));
+      }
+    }
+
+    ['sp','adkim','aspf'].forEach(function(tag){
+      var v = map[tag];
+      if (v === undefined) return;
+      var allowed = (tag === 'sp') ? ['none','quarantine','reject'] : ['r','s'];
+      if (allowed.indexOf(v.toLowerCase()) < 0) {
+        out.push(item('fail', 'dmarc-' + tag, tag + '=' + v + ' is not valid',
+          tag + ' accepts ' + allowed.join(', ') + '.',
+          'Correct the value or remove the tag.'));
+      }
+    });
+
+    if (map.fo !== undefined && !/^(0|1|d|s)(:(0|1|d|s))*$/i.test(map.fo)) {
+      out.push(item('warn', 'dmarc-fo', 'fo=' + map.fo + ' is unusual',
+        'fo takes 0, 1, d or s, separated by colons when there are several.',
+        'Use fo=0, or fo=1 if you want a report on any failure.'));
+    }
+
+    if (map.ri !== undefined && !/^\d+$/.test(map.ri)) {
+      out.push(item('fail', 'dmarc-ri', 'ri=' + map.ri + ' is not a number',
+        'ri is the reporting interval in seconds.', 'Remove it to use the default.'));
+    }
+
+    var known = { v:1, p:1, sp:1, rua:1, ruf:1, pct:1, adkim:1, aspf:1, fo:1, ri:1, rf:1, np:1 };
+    var extra = tags.map(function(t){ return t.name; }).filter(function(n, i, a){
+      return !known[n] && a.indexOf(n) === i;
+    });
+    if (extra.length) {
+      out.push(item('note', 'dmarc-unknown-tag', 'Unrecognised tag: ' + extra.join(', '),
+        'Receivers ignore tags they do not know, so this has no effect.', 'Remove it if it was a typo.'));
+    }
+
+    if (map.sp !== undefined) {
+      out.push(item('note', 'dmarc-sp', 'Subdomains use sp=' + map.sp,
+        'A subdomain without its own _dmarc record follows sp, or p when sp is absent.',
+        null));
+    }
+
+    return out;
+  }
+
+  /* ---------------- render ---------------- */
+
+  var LABELS = { pass: 'OK', warn: 'Warning', fail: 'Problem', note: 'Note' };
+
+  function el(tag, cls, text){
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function renderList(title, items){
+    var g = el('div', 'group');
+    g.appendChild(el('h3', null, title));
+    var ul = el('ul', 'rows');
+    items.forEach(function(it){
+      var li = el('li', it.level);
+      li.setAttribute('data-check', it.id);
+      var head = el('div', 'rowhead');
+      head.appendChild(el('span', 'pill', LABELS[it.level]));
+      head.appendChild(el('span', 'rowtitle', it.title));
+      li.appendChild(head);
+      if (it.detail) li.appendChild(el('p', 'rowdetail', it.detail));
+      if (it.fix) {
+        var p = el('p', 'rowfix');
+        var b = el('b', null, 'Fix: ');
+        p.appendChild(b);
+        var span = el('span');
+        span.innerHTML = it.fix;
+        p.appendChild(span);
+        li.appendChild(p);
+      }
+      ul.appendChild(li);
+    });
+    g.appendChild(ul);
+    return g;
+  }
+
+  function render(spfItems, dmarcItems, domain){
+    results.innerHTML = '';
+
+    var all = (spfItems || []).concat(dmarcItems || []);
+    if (!all.length) {
+      results.appendChild(el('p', 'placeholder', 'Paste a record and choose Check records.'));
+      return;
+    }
+
+    var fails = all.filter(function(i){ return i.level === 'fail'; }).length;
+    var warns = all.filter(function(i){ return i.level === 'warn'; }).length;
+
+    var box = el('div', 'summary ' + (fails ? 'fail' : (warns ? 'warn' : 'ok')));
+    var head = el('strong', null, fails
+      ? (fails === 1 ? 'One problem to fix' : fails + ' problems to fix')
+      : (warns ? (warns === 1 ? 'Works, with one warning' : 'Works, with ' + warns + ' warnings') : 'No problems found'));
+    box.appendChild(head);
+    box.appendChild(el('span', 'sub', fails
+      ? 'Receivers will not treat these records as you intend until they are fixed.'
+      : (warns
+        ? 'The records are valid. The warnings below are about how much protection they actually give.'
+        : 'Both records read correctly. The notes below explain what the checks could not see.')));
+    results.appendChild(box);
+    if (domain) results.appendChild(el('p', 'checkedfor', 'Checked for ' + domain));
+
+    if (spfItems) results.appendChild(renderList('SPF', spfItems));
+    if (dmarcItems) results.appendChild(renderList('DMARC', dmarcItems));
+
+    if (spfItems && dmarcItems) {
+      var spfTerm = spfItems.filter(function(i){ return i.id === 'spf-all-soft'; }).length;
+      var dmarcNone = dmarcItems.filter(function(i){ return i.id === 'dmarc-policy-none'; }).length;
+      if (spfTerm && dmarcNone) {
+        var g = el('div', 'group');
+        g.appendChild(el('h3', null, 'Both records together'));
+        var ul = el('ul', 'rows');
+        var li = el('li', 'warn');
+        li.setAttribute('data-check', 'combo-weak');
+        var h = el('div', 'rowhead');
+        h.appendChild(el('span', 'pill', 'Warning'));
+        h.appendChild(el('span', 'rowtitle', 'Soft fail plus a monitor-only policy'));
+        li.appendChild(h);
+        li.appendChild(el('p', 'rowdetail', 'SPF marks unlisted senders as a soft fail and DMARC only asks for reports. A spoofed message is likely to land in the inbox, not the junk folder.'));
+        ul.appendChild(li);
+        g.appendChild(ul);
+        results.appendChild(g);
+      }
+    }
+
+    var cant = el('div', 'cantsee');
+    cant.appendChild(el('h4', null, 'What this check cannot see'));
+    var cul = el('ul');
+    [
+      'Whether the record is actually published in DNS. This reads what you paste, nothing else.',
+      'What your includes contain. Each one can add DNS lookups and ip4 ranges of its own.',
+      'DKIM, MTA-STS and TLS reporting. This tool covers SPF and DMARC only.'
+    ].forEach(function(t){ cul.appendChild(el('li', null, t)); });
+    cant.appendChild(cul);
+    results.appendChild(cant);
+
+  }
+
+  /* ---------------- wiring ---------------- */
+
+  function run(){
+    var domain = domainIn.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (domain && !isDomainish(domain)) domain = '';
+    var spf = analyzeSpf(spfIn.value, domain);
+    var dmarc = analyzeDmarc(dmarcIn.value);
+    render(spf, dmarc, domain);
+  }
+
+  form.addEventListener('submit', function(e){ e.preventDefault(); run(); });
+
+  document.getElementById('example').addEventListener('click', function(){
+    domainIn.value = 'example.com';
+    spfIn.value = 'v=spf1 include:_spf.google.com include:amazonses.com ip4:198.51.100.24 -all';
+    dmarcIn.value = 'v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com; pct=100; adkim=s; aspf=s';
+    run();
+    spfIn.focus();
+  });
+
+  document.getElementById('clear').addEventListener('click', function(){
+    domainIn.value = '';
+    spfIn.value = '';
+    dmarcIn.value = '';
+    results.innerHTML = '';
+    var p = el('p', 'placeholder');
+    p.id = 'placeholder';
+    p.textContent = 'Paste a record and choose Check records.';
+    results.appendChild(p);
+    domainIn.focus();
+  });
+})();
+</script>
+</body>
+</html>
