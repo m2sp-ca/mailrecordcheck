@@ -616,8 +616,11 @@
       return;
     }
 
+    var comboWeak = !!(spfItems && dmarcItems
+      && spfItems.some(function(i){ return i.id === 'spf-all-soft'; })
+      && dmarcItems.some(function(i){ return i.id === 'dmarc-policy-none'; }));
     var fails = all.filter(function(i){ return i.level === 'fail'; }).length;
-    var warns = all.filter(function(i){ return i.level === 'warn'; }).length;
+    var warns = all.filter(function(i){ return i.level === 'warn'; }).length + (comboWeak ? 1 : 0);
 
     var box = el('div', 'summary ' + (fails ? 'fail' : (warns ? 'warn' : 'ok')));
     var head = el('strong', null, fails
@@ -636,9 +639,7 @@
     if (dmarcItems) results.appendChild(renderList('DMARC', dmarcItems));
 
     if (spfItems && dmarcItems) {
-      var spfTerm = spfItems.filter(function(i){ return i.id === 'spf-all-soft'; }).length;
-      var dmarcNone = dmarcItems.filter(function(i){ return i.id === 'dmarc-policy-none'; }).length;
-      if (spfTerm && dmarcNone) {
+      if (comboWeak) {
         var g = el('div', 'group');
         g.appendChild(el('h3', null, 'Both records together'));
         var ul = el('ul', 'rows');

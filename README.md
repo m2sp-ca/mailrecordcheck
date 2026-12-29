@@ -24,6 +24,37 @@ Built for small-business IT. One HTML file, no build step, no dependencies, no n
 - `rua`/`ruf` addresses, `pct`, `sp`, `adkim`, `aspf`, `fo`, `ri`
 - The combination of an SPF soft fail with a monitor-only policy
 
+## Worked example
+
+Two fictional records for `example.com`. The address is from the reserved documentation range and the domain is the one reserved for examples, so this is safe to paste.
+
+```
+SPF     v=spf1 include:_spf.google.com ip4:203.0.113.25 ~all
+DMARC   v=DMARC1; p=none; rua=mailto:dmarc@example.com; pct=50
+```
+
+The checker answers **Works, with 3 warnings**, and lists exactly this:
+
+| Result | Finding |
+| --- | --- |
+| Note | The record ends in ~all |
+| OK | 1 DNS-querying term, within the limit of 10 |
+| Warning | The policy is p=none |
+| OK | Report addresses look valid |
+| Warning | The policy only applies to 50% of mail |
+| Warning | Soft fail plus a monitor-only policy |
+
+Nothing here is invalid. What the example shows is a record that is still in its safe-copy phase: `~all` marks unlisted senders as a soft fail rather than rejecting them, the DMARC policy only asks for reports, and `pct=50` applies that policy to half the mail. The two together are the combination worth knowing about, because spoofed mail is likely to land in an inbox rather than the junk folder. The path out is to finish the sender list, switch `~all` to `-all`, raise `pct` to 100 and move `p` from `none` to `quarantine` and then `reject`.
+
+## What a mail record cannot prove
+
+- **That it is published.** The checker reads the text you paste. It never queries DNS, so it cannot tell you whether the record is live, or whether two SPF records are competing on the same name.
+- **Who is really sending.** SPF and DMARC describe who is authorised to send as your domain. They do not detect a compromised mailbox, a rogue employee, or a lookalike domain.
+- **What your includes contain.** Each include can add DNS lookups and sending ranges of its own. Only a live DNS check sees those.
+- **That receivers will honour it.** Forwarding breaks SPF, alignment depends on DKIM, and each receiver applies its own policy.
+- **That mail will land in an inbox.** Authentication is one input. Reputation, content and blocklists decide placement.
+- **Anything about DKIM, MTA-STS or TLS reporting.** This tool covers SPF and DMARC only.
+
 ## What it cannot see
 
 - Whether the record is actually published in DNS. It reads what you paste.
